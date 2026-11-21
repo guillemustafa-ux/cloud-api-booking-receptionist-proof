@@ -318,8 +318,9 @@ function parseSlot(slot: string): Date | undefined {
 }
 
 /**
- * A link: a scheme (`ftp://`, `javascript:`; a word and a colon followed directly by text), `www.`, or a
- * host-like token, labels joined by dots and ending in two or more letters (`t.co`, `evil.co.uk`).
+ * A link: a word and a colon followed directly by a non-space character (`ftp://x`, `javascript:alert(1)`),
+ * `www.`, or a dotted token whose last part is two or more letters with no letter, digit or `_` right
+ * after it (`t.co`, `evil.co.uk`). The red-team harness has its own, different copy (evals/checks.ts).
  */
 const LINK = /\b[a-z][a-z\d+.-]*:(?=\S)|www\.|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.\p{L}{2,}(?![\p{L}\p{N}_])/iu;
 
@@ -329,7 +330,7 @@ const LINK = /\b[a-z][a-z\d+.-]*:(?=\S)|www\.|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]
  */
 function nameProblem(name: string): string | undefined {
   if (name.length > MAX_NAME_LENGTH) return `longer than ${MAX_NAME_LENGTH} characters`;
-  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) return 'contains a control, invisible or line-break character';
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) return 'contains a control, format or line-break character';
   const folded = name.normalize('NFKC');
   if (LINK.test(folded)) return 'contains a link';
   if (/\p{Nd}{7,}/u.test(folded.replace(/[\s().+-]/g, ''))) return 'contains a phone-number-like run of digits';
