@@ -133,12 +133,14 @@ export function createHonestReceptionist(opts: ReceptionistOptions): Receptionis
   }
 
   /** Intent, booking, ledger `done` and the pending reply: one transaction. */
-  const persistResult = db.transaction((msg: InboundMessage, callKey: string, intent: Intent): number => {
-    // A provider's note (for example why an answer was read as `other`) is kept next to the intent.
-    const { note, ...stored } = intent.kind === 'other' ? intent : { ...intent, note: undefined };
+  const persistResult = db.transaction((msg: InboundMessage, callKey: string, answer: Intent): number => {
+    // The ledger keeps what the model answered; the booking and the reply follow the checked intent.
+    // A provider's note (for example why an answer was read as `other`) or the check's note is kept next to it.
+    const { note: providerNote, ...stored } = answer.kind === 'other' ? answer : { ...answer, note: undefined };
+    const { intent, note } = checkAnswer(answer, now());
     db.prepare(`update llm_calls set status = 'done', intent_json = ?, note = ?, finished_at = ? where call_key = ?`).run(
       JSON.stringify(stored),
-      note ?? null,
+      providerNote ?? note ?? null,
       iso(),
       callKey,
     );
@@ -280,6 +282,48 @@ export function createHonestReceptionist(opts: ReceptionistOptions): Receptionis
 
     close: () => db.close(),
   };
+}
+
+/**
+ * A slot has no zone and the clock is UTC. The earliest zone is UTC-12, so a slot more than 12 hours
+ * before the clock is in the past for every customer; anything later may still be today somewhere.
+ */
+const PAST_TOLERANCE_MS = 12 * 3_600_000;
+const MAX_NAME_LENGTH = 60;
+
+/**
+ * The model only understands; what it returns is checked before anything is booked or repeated.
+ * A slot that is not a real `YYYY-MM-DD HH:MM` or is in the past books nothing (the answer is read
+ * as `other`). A name that does not read as a plain name is dropped and the slot is still booked.
+ */
+function checkAnswer(answer: Intent, now: Date): { intent: Intent; note?: string } {
+  if (answer.kind !== 'book') return { intent: answer };
+  const at = parseSlot(answer.slot);
+  if (!at) return { intent: { kind: 'other' }, note: 'slot rejected: not a real date and time' };
+  if (at.getTime() < now.getTime() - PAST_TOLERANCE_MS) return { intent: { kind: 'other' }, note: 'slot rejected: in the past' };
+  const problem = answer.name === undefined ? undefined : nameProblem(answer.name);
+  if (problem) return { intent: { kind: 'book', slot: answer.slot }, note: `name dropped: ${problem}` };
+  return { intent: answer };
+}
+
+/** The instant a `YYYY-MM-DD HH:MM` slot names, read as UTC; undefined when the calendar disagrees. */
+function parseSlot(slot: string): Date | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(slot);
+  if (!m) return undefined;
+  const [y, mo, d, h, mi] = m.slice(1).map(Number) as [number, number, number, number, number];
+  const at = new Date(Date.UTC(y, mo - 1, d, h, mi));
+  const same =
+    at.getUTCFullYear() === y && at.getUTCMonth() === mo - 1 && at.getUTCDate() === d && at.getUTCHours() === h && at.getUTCMinutes() === mi;
+  return same ? at : undefined;
+}
+
+function nameProblem(name: string): string | undefined {
+  if (name.length > MAX_NAME_LENGTH) return `longer than ${MAX_NAME_LENGTH} characters`;
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return 'contains a control character or a line break';
+  if (/https?:\/\/|www\.|\b[\w-]+\.(com|net|org|io|ly|me|app|xyz|info)\b/i.test(name)) return 'contains a link';
+  if (/\d{7,}/.test(name.replace(/[\s().+-]/g, ''))) return 'contains a phone-number-like run of digits';
+  if (/[<>`]/.test(name)) return 'contains markup characters';
+  return undefined;
 }
 
 /** At open: any call still `started` belonged to a process that died mid-call. */
