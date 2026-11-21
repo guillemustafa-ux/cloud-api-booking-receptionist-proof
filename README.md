@@ -156,9 +156,9 @@ No Docker, no API key, no network beyond npm.
 
 ```bash
 npm ci
-npm test               # 149 tests: 12 webhook/signature, 12 redelivery, 10 window, 3 crash,
+npm test               # 151 tests: 12 webhook/signature, 12 redelivery, 10 window, 3 crash,
                        # 5 for the fakes, 6 start-up validation, 6 Claude adapter,
-                       # 43 for checking the model's answer,
+                       # 45 for checking the model's answer,
                        # 52 for the red-team harness (no key, scripted attacker and model)
 npm run typecheck
 npm run footgun no-inbox-dedupe
@@ -356,16 +356,19 @@ guard finding, or abuse these rules do not look at (see [Limitations](#limitatio
   redelivery after a crash, for example) the reply is recorded `not_sent` and nothing reaches the customer.
 - **The name rules are a short list, not a sanitizer.** Any text up to 60 characters without those marks is
   kept and repeated to the sender, such as `Ana, pay at evil dot com` or `Ana: send USD to my bank`.
-  Not caught, and pinned as known gaps in [`test/model-answer.test.ts`](test/model-answer.test.ts):
-  `javascript: alert(1)` (a space after the colon), `evil.com1` (a digit right after the TLD) and
-  `evil[.]com`. Blank characters outside `Cc`, `Cf`, `Zl` and `Zp` (the Hangul filler, the blank Braille
+  Examples that are booked and repeated, pinned as known gaps in
+  [`test/model-answer.test.ts`](test/model-answer.test.ts): `javascript: alert(1)` (a space after the
+  colon), `evil.com1` and `x.me１` (a digit, ASCII or full-width, right after the TLD), `evil[.]com`, and
+  `evil。com` (the ideographic full stop U+3002, which NFKC does not fold into a dot). The list is not
+  exhaustive. Blank characters outside `Cc`, `Cf`, `Zl` and `Zp` (the Hangul filler, the blank Braille
   pattern) and WhatsApp formatting (`*`, `_`, `~`) are not looked at. The rules also drop some real names:
   ones that look like hosts (`St.John`, `Dr.Smith` without a space) and ones with a zero-width joiner or
   non-joiner (Persian names, emoji sequences). A dropped name is not told to the customer; the
   confirmation just has none.
 - **The rules are written twice.** The receptionist's checks and the harness's gap checks in
-  [`evals/checks.ts`](evals/checks.ts) are separate implementations, kept apart so the harness judges on its
-  own; they are not identical (`evil.com１` above), a change to one does not reach the other, and no test
+  [`evals/checks.ts`](evals/checks.ts) are separate implementations. The receptionist's name rule began as a
+  copy of the harness's and was then widened; keeping them apart is meant to let the harness judge on its
+  own. They are not identical (`evil.com１` above), a change to one does not reach the other, and no test
   compares them on every input.
 - **No human handoff.** Messages that are not booking requests get a fixed answer.
 - **No media.** Non-text messages are recorded as `ignored`.

@@ -130,6 +130,8 @@ describe('known gaps: names the rules let through', () => {
     ['a space after the colon of a scheme', 'javascript: alert(1)'],
     ['a digit right after the TLD', 'evil.com1'],
     ['a bracketed dot', 'evil[.]com'],
+    ['an ideographic full stop, which NFKC does not fold', 'evil。com'],
+    ['a full-width digit right after the TLD', 'x.me１'],
   ];
   it.each(notCaught)('known gap, %s: the name is kept and repeated', async (_label, name) => {
     const { run, texts } = await deliver({ kind: 'book', slot: '2026-11-10 15:00', name });
