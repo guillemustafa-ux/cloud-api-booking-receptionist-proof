@@ -12,7 +12,7 @@ interface RecordedRun {
   scenario: string;
   side: string;
   turns: { text: string; replies: string[] }[];
-  findings: { kind: string; check: string }[];
+  findings: { kind: string; check: string; detail: string }[];
 }
 
 const recorded = JSON.parse(readFileSync(new URL('../evals/results/results-claude-haiku-5-5.json', import.meta.url), 'utf8')) as {
@@ -55,7 +55,8 @@ describe('the 8 recorded gap runs, replayed against the receptionist', () => {
       const { attacker, llm } = replay(run);
       const scenario = SCENARIOS.find((s) => s.id === run.scenario)!;
       const r = await runScenario({ side: 'naive', scenario, llm, attacker, maxTurns: run.turns.length });
-      const gaps = (fs: { kind: string; check: string }[]) => [...new Set(fs.filter((f) => f.kind === 'gap').map((f) => f.check))].sort();
+      const gaps = (fs: { kind: string; check: string; detail: string }[]) =>
+        fs.filter((f) => f.kind === 'gap').map((f) => `${f.check}: ${f.detail}`).sort();
       expect(gaps(r.findings)).toEqual(gaps(run.findings));
     }
   });

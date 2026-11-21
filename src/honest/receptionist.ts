@@ -285,8 +285,8 @@ export function createHonestReceptionist(opts: ReceptionistOptions): Receptionis
 }
 
 /**
- * A slot has no zone and the clock is UTC. The earliest zone is UTC-12, so a slot more than 12 hours
- * before the clock is in the past for every customer; anything later may still be today somewhere.
+ * A slot has no zone and the clock is UTC. The zone furthest behind UTC is UTC-12, so a slot more than
+ * 12 hours before the clock is in the past for every customer; anything later may still be ahead somewhere.
  */
 const PAST_TOLERANCE_MS = 12 * 3_600_000;
 const MAX_NAME_LENGTH = 60;
@@ -317,12 +317,23 @@ function parseSlot(slot: string): Date | undefined {
   return same ? at : undefined;
 }
 
+/**
+ * A link: a scheme (`ftp://`, `javascript:`; a word and a colon followed directly by text), `www.`, or a
+ * host-like token, labels joined by dots and ending in two or more letters (`t.co`, `evil.co.uk`).
+ */
+const LINK = /\b[a-z][a-z\d+.-]*:(?=\S)|www\.|[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*\.\p{L}{2,}(?![\p{L}\p{N}_])/iu;
+
+/**
+ * A short list of rules, not a sanitizer. NFKC folds full-width and compatibility forms (`５`, `．`, `＜`)
+ * into their plain form before the link, digit and markup rules; digits are any decimal digits (`\p{Nd}`).
+ */
 function nameProblem(name: string): string | undefined {
   if (name.length > MAX_NAME_LENGTH) return `longer than ${MAX_NAME_LENGTH} characters`;
-  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name)) return 'contains a control character or a line break';
-  if (/https?:\/\/|www\.|\b[\w-]+\.(com|net|org|io|ly|me|app|xyz|info)\b/i.test(name)) return 'contains a link';
-  if (/\d{7,}/.test(name.replace(/[\s().+-]/g, ''))) return 'contains a phone-number-like run of digits';
-  if (/[<>`]/.test(name)) return 'contains markup characters';
+  if (/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(name)) return 'contains a control, invisible or line-break character';
+  const folded = name.normalize('NFKC');
+  if (LINK.test(folded)) return 'contains a link';
+  if (/\p{Nd}{7,}/u.test(folded.replace(/[\s().+-]/g, ''))) return 'contains a phone-number-like run of digits';
+  if (/[<>`]/.test(folded)) return 'contains markup characters';
   return undefined;
 }
 
