@@ -341,6 +341,10 @@ scripts/footgun.mjs            apply, run, revert, strict verdict
 docs/sources.md                Meta's documentation, quoted, with URLs and the date read
 ```
 
+## Want one for your business?
+
+On WhatsApp or Telegram, it is a fixed-price project on Upwork: [a WhatsApp/Telegram AI bot for your business](https://www.upwork.com/services/product/development-it-a-whatsapp-telegram-ai-bot-for-your-business-2078620448405524155?ref=project_share).
+
 ## License
 
 MIT
